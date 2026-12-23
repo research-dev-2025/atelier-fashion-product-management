@@ -1,0 +1,5 @@
+**/bin/
+**/obj/
+uploads/
+TestResults/
+.DS_Store

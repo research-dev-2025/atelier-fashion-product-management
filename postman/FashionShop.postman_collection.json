@@ -1,0 +1,297 @@
+{
+  "info": {
+    "name": "Atelier Fashion Shop — Product Management API v1",
+    "_postman_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+    "description": "End-to-end Postman collection covering Auth (JWT RBAC), Categories, Products CRUD, Dynamic JSONB Attribute Filtering, Idempotency-Key Replay, Optimistic Concurrency (ETag / 409 Conflict), Atomic Inventory Adjustment, and Product Image Upload.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Health & Auth",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Login as Admin (saves accessToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.environment.set('accessToken', body.accessToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Categories",
+      "item": [
+        {
+          "name": "List Categories (saves categoryId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const cats = pm.response.json();",
+                  "if (cats.length > 0) pm.environment.set('categoryId', cats[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/categories"
+          }
+        },
+        {
+          "name": "Create Category (Admin only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Eyewear\",\n  \"description\": \"Acetate and titanium sunglasses\",\n  \"attributeSchema\": [\"frameMaterial\", \"lensType\", \"uvProtection\", \"bridgeWidth\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/categories"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Products CRUD & Filtering",
+      "item": [
+        {
+          "name": "List Products (Paginated + Filtered)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products?page=1&pageSize=10&sortBy=newest&inStockOnly=true"
+          }
+        },
+        {
+          "name": "Filter Products by Dynamic JSONB Attribute",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products?attributeKey=material&attributeValue=Linen"
+          }
+        },
+        {
+          "name": "Get Product KPI Stats",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products/stats"
+          }
+        },
+        {
+          "name": "Create Product (with Idempotency-Key)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Created or Replayed', () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                  "const p = pm.response.json();",
+                  "pm.environment.set('productId', p.id);",
+                  "pm.environment.set('productRowVersion', String(p.rowVersion));",
+                  "if (p.variants && p.variants.length > 0) pm.environment.set('variantId', p.variants[0].id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "{{idempotencyKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Brushed Cashmere Overshirt\",\n  \"brand\": \"Atelier Studio\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"description\": \"Mid-weight brushed cashmere overshirt with horn buttons.\",\n  \"basePrice\": 245.00,\n  \"currency\": \"USD\",\n  \"status\": \"Active\",\n  \"attributes\": {\n    \"material\": \"100% Mongolian Cashmere\",\n    \"fit\": \"Relaxed\",\n    \"season\": \"Autumn / Winter\",\n    \"careInstructions\": \"Dry clean only\"\n  },\n  \"variants\": [\n    {\n      \"sku\": \"AT-CASH-CAMEL-M\",\n      \"size\": \"M\",\n      \"color\": \"Camel\",\n      \"colorHex\": \"#C19A6B\",\n      \"price\": 245.00,\n      \"stockQuantity\": 15,\n      \"isActive\": true\n    },\n    {\n      \"sku\": \"AT-CASH-CHAR-L\",\n      \"size\": \"L\",\n      \"color\": \"Charcoal\",\n      \"colorHex\": \"#2F3136\",\n      \"price\": 245.00,\n      \"stockQuantity\": 8,\n      \"isActive\": true\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products"
+          }
+        },
+        {
+          "name": "Get Product Detail (returns ETag)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('ETag header present', () => pm.response.to.have.header('ETag'));",
+                  "const p = pm.response.json();",
+                  "pm.environment.set('productRowVersion', String(p.rowVersion));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Update Product (Optimistic Concurrency via If-Match)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json();",
+                  "pm.environment.set('productRowVersion', String(p.rowVersion));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "W/\"v{{productRowVersion}}\"" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Brushed Cashmere Overshirt (Updated)\",\n  \"brand\": \"Atelier Studio\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"description\": \"Updated seasonal editorial description.\",\n  \"basePrice\": 255.00,\n  \"currency\": \"USD\",\n  \"status\": \"Active\",\n  \"attributes\": {\n    \"material\": \"100% Mongolian Cashmere\",\n    \"fit\": \"Relaxed\",\n    \"season\": \"Autumn / Winter\"\n  },\n  \"variants\": [\n    {\n      \"id\": \"{{variantId}}\",\n      \"sku\": \"AT-CASH-CAMEL-M\",\n      \"size\": \"M\",\n      \"color\": \"Camel\",\n      \"colorHex\": \"#C19A6B\",\n      \"price\": 255.00,\n      \"stockQuantity\": 15,\n      \"isActive\": true\n    }\n  ],\n  \"rowVersion\": {{productRowVersion}}\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Update Product — Stale ETag Test (Expect 409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Returns 409 Conflict for stale version', () => pm.response.to.have.status(409));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "If-Match", "value": "W/\"v0\"" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Stale Overwrite Attempt\",\n  \"brand\": \"Atelier Studio\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"basePrice\": 199.00,\n  \"currency\": \"USD\",\n  \"status\": \"Active\",\n  \"attributes\": {},\n  \"variants\": [\n    {\n      \"id\": \"{{variantId}}\",\n      \"sku\": \"AT-CASH-CAMEL-M\",\n      \"size\": \"M\",\n      \"color\": \"Camel\",\n      \"price\": 199.00,\n      \"stockQuantity\": 10,\n      \"isActive\": true\n    }\n  ],\n  \"rowVersion\": 0\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Inventory & Images & Delete",
+      "item": [
+        {
+          "name": "Adjust Variant Stock (+5 units)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": 5\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/variants/{{variantId}}/stock"
+          }
+        },
+        {
+          "name": "Adjust Variant Stock — Negative Guard Test (Expect 400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Blocks negative stock with 400', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"delta\": -9999\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/variants/{{variantId}}/stock"
+          }
+        },
+        {
+          "name": "Upload Product Images (multipart/form-data)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "files", "type": "file", "src": "" }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}/images"
+          }
+        },
+        {
+          "name": "Soft Delete Product (Admin only)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": "{{baseUrl}}/api/v1/products/{{productId}}"
+          }
+        }
+      ]
+    }
+  ]
+}
